@@ -1,0 +1,111 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { ConsumeMessage } from 'amqplib';
+import { v4 as uuidv4 } from 'uuid';
+
+import {
+  EventEnvelope,
+  ProcessingCompletedPayload,
+  ProcessingFailedPayload,
+} from '../domain';
+import { NotificationRepository } from '../infra/database/notification.repository';
+import { CoreClientService } from '../infra/core-client/core-client.service';
+import { EmailService } from '../infra/email/email.service';
+import { RabbitMQService } from '../infra/messaging/rabbitmq.service';
+import { buildSuccessEmail, buildFailureEmail } from '../infra/email/templates';
+import { maskEmail, createStructuredLog } from '../common/logger';
+
+@Injectable()
+export class NotificationHandler implements OnModuleInit {
+  private readonly logger = new Logger(NotificationHandler.name);
+  private readonly platformUrl: string;
+
+  constructor(
+    private readonly repository: NotificationRepository,
+    private readonly coreClient: CoreClientService,
+    private readonly emailService: EmailService,
+    private readonly rabbitMQ: RabbitMQService,
+    config: ConfigService,
+  ) {
+    this.platformUrl = config.get('PLATFORM_URL', 'https://fiapx.com');
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.rabbitMQ.waitUntilReady();
+    await this.rabbitMQ.consume((msg) => this.handleMessage(msg));
+  }
+
+  private async handleMessage(msg: ConsumeMessage): Promise<void> {
+    const content = JSON.parse(msg.content.toString()) as EventEnvelope;
+    const { eventType, correlationId, payload } = content;
+
+    const jobId = (payload as { jobId?: string }).jobId;
+    if (!jobId) {
+      this.logger.warn(
+        JSON.stringify({ message: 'Message without jobId, discarding', eventType, correlationId }),
+      );
+      return;
+    }
+
+    // CA-N03: Idempotência por jobId + eventType
+    const alreadySent = await this.repository.existsSent(jobId, eventType);
+    if (alreadySent) {
+      createStructuredLog(this.logger, 'log', 'Duplicate event, skipping', {
+        jobId,
+        eventType,
+        correlationId,
+      });
+      return;
+    }
+
+    // Resolver destinatário via Core (opção A — e-mail não circula no broker)
+    const info = await this.coreClient.getNotificationInfo(jobId, correlationId);
+
+    // Montar e-mail conforme tipo de evento
+    let emailContent: { subject: string; html: string };
+
+    if (eventType === 'ProcessingCompleted') {
+      emailContent = buildSuccessEmail(info.videoFilename, this.platformUrl);
+    } else if (eventType === 'ProcessingFailed') {
+      const failPayload = payload as ProcessingFailedPayload;
+      // CA-N02: motivo amigável, nunca stack trace
+      const reason = failPayload.errorMessage || 'Ocorreu um erro durante o processamento.';
+      emailContent = buildFailureEmail(info.videoFilename, reason);
+    } else {
+      this.logger.warn(
+        JSON.stringify({ message: 'Unknown event type, discarding', eventType, correlationId }),
+      );
+      return;
+    }
+
+    // CA-N06: timeout explícito por envio (configurado no EmailService)
+    await this.emailService.send({
+      to: info.ownerEmail,
+      subject: emailContent.subject,
+      html: emailContent.html,
+    });
+
+    // Persistir com status SENT
+    await this.repository.insertSent({
+      jobId,
+      eventType,
+      channel: 'email',
+      recipient: info.ownerEmail,
+    });
+
+    // CA-N05: publicar/logar NotificationSent
+    await this.rabbitMQ.publishNotificationSent({
+      eventId: uuidv4(),
+      jobId,
+      correlationId,
+      recipient: maskEmail(info.ownerEmail),
+    });
+
+    createStructuredLog(this.logger, 'log', 'Notification sent', {
+      jobId,
+      eventType,
+      correlationId,
+      recipient: maskEmail(info.ownerEmail),
+    });
+  }
+}
