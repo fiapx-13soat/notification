@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      # Sobe Postgres via Testcontainers; o runner ubuntu-latest já tem Docker.
+      - run: npm run test:int
 
   build-and-push:
     needs: test
