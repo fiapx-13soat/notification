@@ -5,6 +5,10 @@ import { EmailService } from '../../src/infra/email/email.service';
 import { RabbitMQService } from '../../src/infra/messaging/rabbitmq.service';
 import { ConfigService } from '@nestjs/config';
 import type { ConsumeMessage } from 'amqplib';
+import {
+  notificationsSentCounter,
+  notificationsFailedCounter,
+} from '../../src/interfaces/metrics.controller';
 
 function makeMsg(eventType: string, payload: Record<string, unknown>): ConsumeMessage {
   const envelope = {
@@ -118,5 +122,34 @@ describe('NotificationHandler', () => {
 
     await expect((handler as any).handleMessage(msg)).rejects.toThrow('SMTP timeout');
     expect(repo.insertSent).not.toHaveBeenCalled();
+  });
+
+  describe('métricas de negócio', () => {
+    // lê o valor corrente do counter para o label event_type (contador é singleton de módulo)
+    const counterValue = async (
+      counter: { get(): Promise<{ values: Array<{ value: number; labels: Record<string, unknown> }> }> },
+      eventType: string,
+    ): Promise<number> =>
+      (await counter.get()).values.find((v) => v.labels.event_type === eventType)?.value ?? 0;
+
+    it('incrementa notifications_sent_total no sucesso', async () => {
+      const before = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
+      await (handler as any).handleMessage(makeMsg('ProcessingCompleted', { jobId: 'm-1', frameCount: 3 }));
+      const after = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
+      expect(after).toBe(before + 1);
+    });
+
+    it('incrementa notifications_failed_total na falha, não o de sucesso', async () => {
+      emailService.send.mockRejectedValue(new Error('SMTP timeout'));
+      const beforeFail = await counterValue(notificationsFailedCounter, 'ProcessingCompleted');
+      const beforeSent = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
+
+      await expect(
+        (handler as any).handleMessage(makeMsg('ProcessingCompleted', { jobId: 'm-2', frameCount: 3 })),
+      ).rejects.toThrow('SMTP timeout');
+
+      expect(await counterValue(notificationsFailedCounter, 'ProcessingCompleted')).toBe(beforeFail + 1);
+      expect(await counterValue(notificationsSentCounter, 'ProcessingCompleted')).toBe(beforeSent);
+    });
   });
 });

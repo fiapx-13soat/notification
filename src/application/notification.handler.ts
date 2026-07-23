@@ -14,6 +14,11 @@ import { EmailService } from '../infra/email/email.service';
 import { RabbitMQService } from '../infra/messaging/rabbitmq.service';
 import { buildSuccessEmail, buildFailureEmail } from '../infra/email/templates';
 import { maskEmail, createStructuredLog } from '../common/logger';
+import {
+  notificationsSentCounter,
+  notificationsFailedCounter,
+  notificationDuration,
+} from '../interfaces/metrics.controller';
 
 @Injectable()
 export class NotificationHandler implements OnModuleInit {
@@ -78,34 +83,45 @@ export class NotificationHandler implements OnModuleInit {
       return;
     }
 
-    // CA-N06: timeout explícito por envio (configurado no EmailService)
-    await this.emailService.send({
-      to: info.ownerEmail,
-      subject: emailContent.subject,
-      html: emailContent.html,
-    });
+    // Mede o processamento do evento notificável até o SENT; falhas contam à parte.
+    const endTimer = notificationDuration.startTimer();
+    try {
+      // CA-N06: timeout explícito por envio (configurado no EmailService)
+      await this.emailService.send({
+        to: info.ownerEmail,
+        subject: emailContent.subject,
+        html: emailContent.html,
+      });
 
-    // Persistir com status SENT
-    await this.repository.insertSent({
-      jobId,
-      eventType,
-      channel: 'email',
-      recipient: info.ownerEmail,
-    });
+      // Persistir com status SENT
+      await this.repository.insertSent({
+        jobId,
+        eventType,
+        channel: 'email',
+        recipient: info.ownerEmail,
+      });
 
-    // CA-N05: publicar/logar NotificationSent
-    await this.rabbitMQ.publishNotificationSent({
-      eventId: uuidv4(),
-      jobId,
-      correlationId,
-      recipient: maskEmail(info.ownerEmail),
-    });
+      // CA-N05: publicar/logar NotificationSent
+      await this.rabbitMQ.publishNotificationSent({
+        eventId: uuidv4(),
+        jobId,
+        correlationId,
+        recipient: maskEmail(info.ownerEmail),
+      });
 
-    createStructuredLog(this.logger, 'log', 'Notification sent', {
-      jobId,
-      eventType,
-      correlationId,
-      recipient: maskEmail(info.ownerEmail),
-    });
+      notificationsSentCounter.inc({ event_type: eventType });
+      endTimer();
+
+      createStructuredLog(this.logger, 'log', 'Notification sent', {
+        jobId,
+        eventType,
+        correlationId,
+        recipient: maskEmail(info.ownerEmail),
+      });
+    } catch (err) {
+      // re-lança para o consumer decidir retry/DLQ; a contagem de falha é aqui
+      notificationsFailedCounter.inc({ event_type: eventType });
+      throw err;
+    }
   }
 }
