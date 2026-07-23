@@ -53,20 +53,23 @@ psql $DATABASE_URL -f migrations/001_init.sql
 
 ## Rodar local
 
+O sistema completo (Core, Workers, RabbitMQ, Postgres, e-mail) sobe pela bancada única do
+**fiapx-infra** — `make up-dev`. É onde este serviço é integrado e testado ponta a ponta; não há
+compose próprio aqui de propósito.
+
+Para mexer só neste serviço:
+
 ```bash
-npm install
+cp .env.example .env    # ajuste se precisar
+npm ci
 npm run build
-npm test
+npm test                # unitários
+npm run test:int        # integração (sobe Postgres via Testcontainers; requer Docker)
 npm run start:dev
 ```
 
-Para e-mail local, use MailHog:
-
-```bash
-docker run -d -p 1025:1025 -p 8025:8025 mailhog/mailhog
-# SMTP_HOST=localhost SMTP_PORT=1025
-# Visualize em http://localhost:8025
-```
+E-mail local é Mailpit (o mesmo do infra): `docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit`,
+UI em http://localhost:8025.
 
 ## Docker
 
