@@ -77,9 +77,8 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
         const retryCount = this.getRetryCount(msg);
 
         if (retryCount < MAX_RETRIES) {
-          // Rejeita para retry com delay
-          const delay = RETRY_DELAYS_MS[retryCount] ?? RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
-          await this.publishToRetry(msg, retryCount + 1, delay);
+          // O delay é o TTL da fila de retry escolhida, não uma propriedade da mensagem
+          await this.publishToRetry(msg, retryCount + 1);
           this.channel.ack(msg); // ack da original, a cópia vai para retry queue
         } else {
           // Esgotou tentativas → DLQ
@@ -130,8 +129,14 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Declara a topologia consumida por este serviço. As mesmas filas vêm do
+   * `definitions.json` do fiapx-infra, que é a fonte única do contrato: as
+   * assertivas aqui são idempotentes enquanto os argumentos forem idênticos.
+   * Mudou argumento de fila aqui? Abrir o PR pareado no fiapx-infra — divergir
+   * derruba o serviço no boot com 406 PRECONDITION_FAILED.
+   */
   private async setupTopology(): Promise<void> {
-    // Exchange principal (idempotente — o Core já cria, mas garantimos)
     await this.channel.assertExchange(EXCHANGE, 'topic', { durable: true });
 
     // DLQ
@@ -146,9 +151,12 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
         durable: true,
         arguments: {
           'x-message-ttl': RETRY_DELAYS_MS[i],
-          'x-dead-letter-exchange': EXCHANGE,
-          // Quando o TTL expira, a mensagem volta para a fila principal
-          // via exchange principal com a routing key original
+          // Expirado o TTL, volta direto para a fila principal pelo default
+          // exchange. Dead-letter no EXCHANGE (topic) republicaria com a
+          // routing key `retry.N`, que não tem binding — a mensagem sumiria.
+          // O handler decide pelo eventType do corpo, não pela routing key.
+          'x-dead-letter-exchange': '',
+          'x-dead-letter-routing-key': QUEUE,
         },
       });
       await this.channel.bindQueue(delayQueue, RETRY_EXCHANGE, `retry.${i}`);
@@ -176,7 +184,6 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   private async publishToRetry(
     original: ConsumeMessage,
     retryCount: number,
-    _delay: number,
   ): Promise<void> {
     const index = Math.min(retryCount - 1, RETRY_DELAYS_MS.length - 1);
 
@@ -190,7 +197,6 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
         headers: {
           ...original.properties.headers,
           'x-retry-count': retryCount,
-          'x-original-routing-key': original.fields.routingKey,
         },
       },
     );
