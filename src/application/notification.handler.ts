@@ -9,7 +9,8 @@ import { CoreClientService } from '../infra/core-client/core-client.service';
 import { EmailService } from '../infra/email/email.service';
 import { RabbitMQService } from '../infra/messaging/rabbitmq.service';
 import { buildSuccessEmail, buildFailureEmail } from '../infra/email/templates';
-import { maskEmail, createStructuredLog } from '../common/logger';
+import { maskEmail } from '../common/logger';
+import { runWithCorrelation } from '../common/correlation-context';
 import {
   notificationsSentCounter,
   notificationsFailedCounter,
@@ -38,24 +39,25 @@ export class NotificationHandler implements OnModuleInit {
 
   private async handleMessage(msg: ConsumeMessage): Promise<void> {
     const content = JSON.parse(msg.content.toString()) as EventEnvelope;
+    const { correlationId } = content;
+    // roda no escopo do correlationId da mensagem: os logs (via StructuredLogger) o carregam
+    // automaticamente pelo ALS, como no fiapx-core
+    await runWithCorrelation(correlationId, () => this.process(content));
+  }
+
+  private async process(content: EventEnvelope): Promise<void> {
     const { eventType, correlationId, payload } = content;
 
     const jobId = (payload as { jobId?: string }).jobId;
     if (!jobId) {
-      this.logger.warn(
-        JSON.stringify({ message: 'Message without jobId, discarding', eventType, correlationId }),
-      );
+      this.logger.warn({ message: 'Message without jobId, discarding', eventType });
       return;
     }
 
     // CA-N03: Idempotência por jobId + eventType
     const alreadySent = await this.repository.existsSent(jobId, eventType);
     if (alreadySent) {
-      createStructuredLog(this.logger, 'log', 'Duplicate event, skipping', {
-        jobId,
-        eventType,
-        correlationId,
-      });
+      this.logger.log({ message: 'Duplicate event, skipping', jobId, eventType });
       return;
     }
 
@@ -73,9 +75,7 @@ export class NotificationHandler implements OnModuleInit {
       const reason = failPayload.errorMessage || 'Ocorreu um erro durante o processamento.';
       emailContent = buildFailureEmail(info.videoFilename, reason);
     } else {
-      this.logger.warn(
-        JSON.stringify({ message: 'Unknown event type, discarding', eventType, correlationId }),
-      );
+      this.logger.warn({ message: 'Unknown event type, discarding', eventType });
       return;
     }
 
@@ -108,10 +108,10 @@ export class NotificationHandler implements OnModuleInit {
       notificationsSentCounter.inc({ event_type: eventType });
       endTimer();
 
-      createStructuredLog(this.logger, 'log', 'Notification sent', {
+      this.logger.log({
+        message: 'Notification sent',
         jobId,
         eventType,
-        correlationId,
         recipient: maskEmail(info.ownerEmail),
       });
     } catch (err) {
