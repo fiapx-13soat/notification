@@ -35,7 +35,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
-    const url = this.config.getOrThrow<string>('AMQP_URL');
+    const url = this.config.getOrThrow<string>('app.amqpUrl');
     this.connection = await amqplib.connect(url);
 
     this.connection.on('error', (err) => {

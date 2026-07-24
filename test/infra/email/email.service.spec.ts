@@ -14,10 +14,10 @@ describe('EmailService', () => {
   const sendMail = jest.fn();
   const verify = jest.fn();
 
-  const build = (over: Record<string, string> = {}): EmailService => {
+  const build = (over: Record<string, unknown> = {}): EmailService => {
     (nodemailer.createTransport as jest.Mock).mockReturnValue({ sendMail, verify });
     const config = {
-      get: (key: string, fallback?: string) => over[key] ?? fallback,
+      get: (key: string, fallback?: unknown) => over[key] ?? fallback,
       getOrThrow: (key: string) => over[key] ?? 'mailpit',
     } as any as ConfigService;
     const svc = new EmailService(config);
@@ -28,7 +28,7 @@ describe('EmailService', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('configura o transporter com timeouts explícitos', () => {
-    build({ SMTP_HOST: 'mailpit', SMTP_PORT: '1025', SEND_TIMEOUT: '10000' });
+    build({ 'app.smtpHost': 'mailpit', 'app.smtpPort': 1025, 'app.sendTimeoutMs': 10000 });
     const opts = (nodemailer.createTransport as jest.Mock).mock.calls[0][0];
     expect(opts.host).toBe('mailpit');
     expect(opts.port).toBe(1025);
@@ -38,12 +38,12 @@ describe('EmailService', () => {
   });
 
   it('omite auth quando não há usuário/senha (Mailpit local)', () => {
-    build({ SMTP_HOST: 'mailpit' });
+    build({ 'app.smtpHost': 'mailpit' });
     expect((nodemailer.createTransport as jest.Mock).mock.calls[0][0].auth).toBeUndefined();
   });
 
   it('passa auth quando usuário e senha existem (SES na AWS)', () => {
-    build({ SMTP_HOST: 'email-smtp.amazonaws.com', SMTP_USER: 'AKIA', SMTP_PASS: 'secret' });
+    build({ 'app.smtpHost': 'email-smtp.amazonaws.com', 'app.smtpUser': 'AKIA', 'app.smtpPass': 'secret' });
     expect((nodemailer.createTransport as jest.Mock).mock.calls[0][0].auth).toEqual({
       user: 'AKIA',
       pass: 'secret',
@@ -52,7 +52,7 @@ describe('EmailService', () => {
 
   it('envia do endereço configurado', async () => {
     sendMail.mockResolvedValue(undefined);
-    const svc = build({ SMTP_HOST: 'mailpit', SMTP_FROM: 'noreply@fiapx.local' });
+    const svc = build({ 'app.smtpHost': 'mailpit', 'app.smtpFrom': 'noreply@fiapx.local' });
     await svc.send({ to: 'u@test.com', subject: 'S', html: '<b>x</b>' });
     expect(sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ from: 'noreply@fiapx.local', to: 'u@test.com', subject: 'S' }),
@@ -61,12 +61,12 @@ describe('EmailService', () => {
 
   it('propaga a falha de envio em vez de engolir', async () => {
     sendMail.mockRejectedValue(new Error('SMTP 550'));
-    const svc = build({ SMTP_HOST: 'mailpit' });
+    const svc = build({ 'app.smtpHost': 'mailpit' });
     await expect(svc.send({ to: 'u@test.com', subject: 'S', html: 'x' })).rejects.toThrow('SMTP 550');
   });
 
   it('isHealthy reflete o verify do transporter', async () => {
-    const svc = build({ SMTP_HOST: 'mailpit' });
+    const svc = build({ 'app.smtpHost': 'mailpit' });
     verify.mockResolvedValueOnce(true);
     await expect(svc.isHealthy()).resolves.toBe(true);
     verify.mockRejectedValueOnce(new Error('down'));

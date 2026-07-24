@@ -12,7 +12,7 @@ export class NotificationRepository implements OnModuleInit {
 
   onModuleInit(): void {
     this.pool = new Pool({
-      connectionString: this.config.getOrThrow<string>('DATABASE_URL'),
+      connectionString: this.config.getOrThrow<string>('app.databaseUrl'),
     });
   }
 

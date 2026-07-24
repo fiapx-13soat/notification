@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import configuration from './config/configuration';
+import { validateEnv } from './config/env.validation';
 import { NotificationRepository } from './infra/database/notification.repository';
 import { RabbitMQService } from './infra/messaging/rabbitmq.service';
 import { EmailService } from './infra/email/email.service';
@@ -13,7 +15,7 @@ import { MetricsController } from './interfaces/metrics.controller';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnv }),
   ],
   controllers: [HealthController, MetricsController],
   providers: [

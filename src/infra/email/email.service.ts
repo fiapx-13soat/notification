@@ -17,15 +17,15 @@ export class EmailService implements OnModuleInit {
   private readonly sendTimeout: number;
 
   constructor(private readonly config: ConfigService) {
-    this.fromAddress = config.get('SMTP_FROM', 'noreply@fiapx.com');
-    this.sendTimeout = parseInt(config.get('SEND_TIMEOUT', '10000'), 10);
+    this.fromAddress = config.get<string>('app.smtpFrom', 'noreply@fiapx.com');
+    this.sendTimeout = config.get<number>('app.sendTimeoutMs', 10000);
   }
 
   onModuleInit(): void {
     this.transporter = nodemailer.createTransport({
-      host: this.config.getOrThrow<string>('SMTP_HOST'),
-      port: parseInt(this.config.get('SMTP_PORT', '587'), 10),
-      secure: this.config.get('SMTP_SECURE', 'false') === 'true',
+      host: this.config.getOrThrow<string>('app.smtpHost'),
+      port: this.config.get<number>('app.smtpPort', 587),
+      secure: this.config.get<boolean>('app.smtpSecure', false),
       auth: this.getAuth(),
       connectionTimeout: this.sendTimeout,
       greetingTimeout: this.sendTimeout,
@@ -65,8 +65,8 @@ export class EmailService implements OnModuleInit {
   }
 
   private getAuth(): { user: string; pass: string } | undefined {
-    const user = this.config.get<string>('SMTP_USER');
-    const pass = this.config.get<string>('SMTP_PASS');
+    const user = this.config.get<string>('app.smtpUser');
+    const pass = this.config.get<string>('app.smtpPass');
     if (user && pass) return { user, pass };
     return undefined;
   }

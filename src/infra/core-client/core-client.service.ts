@@ -9,8 +9,8 @@ export class CoreClientService {
   private readonly timeout: number;
 
   constructor(config: ConfigService) {
-    this.baseUrl = config.getOrThrow<string>('CORE_INTERNAL_URL');
-    this.timeout = parseInt(config.get('CORE_CLIENT_TIMEOUT', '5000'), 10);
+    this.baseUrl = config.getOrThrow<string>('app.coreInternalUrl');
+    this.timeout = config.get<number>('app.coreClientTimeoutMs', 5000);
   }
 
   /**

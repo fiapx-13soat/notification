@@ -32,7 +32,7 @@ export class NotificationHandler implements OnModuleInit {
     private readonly rabbitMQ: RabbitMQService,
     config: ConfigService,
   ) {
-    this.platformUrl = config.get('PLATFORM_URL', 'https://fiapx.com');
+    this.platformUrl = config.get<string>('app.platformUrl', 'https://fiapx.com');
   }
 
   async onModuleInit(): Promise<void> {

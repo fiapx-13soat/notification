@@ -7,10 +7,10 @@ import { ConfigService } from '@nestjs/config';
  * caminho de falha — status != 2xx e timeout — não o caminho feliz.
  */
 describe('CoreClientService', () => {
-  const config = (over: Record<string, string> = {}): ConfigService =>
+  const config = (over: Record<string, unknown> = {}): ConfigService =>
     ({
       getOrThrow: () => 'http://core:8080',
-      get: (key: string, fallback?: string) => over[key] ?? fallback,
+      get: (key: string, fallback?: unknown) => over[key] ?? fallback,
     }) as any;
 
   const originalFetch = global.fetch;
@@ -53,7 +53,7 @@ describe('CoreClientService', () => {
         }),
     ) as any;
 
-    const svc = new CoreClientService(config({ CORE_CLIENT_TIMEOUT: '5000' }));
+    const svc = new CoreClientService(config({ 'app.coreClientTimeoutMs': 5000 }));
     const p = svc.getNotificationInfo('job-slow', 'corr-1');
     const assertion = expect(p).rejects.toThrow(/abort/i);
 
