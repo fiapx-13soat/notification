@@ -16,10 +16,7 @@ export class NotificationRepository implements OnModuleInit {
     });
   }
 
-  /**
-   * Verifica idempotência por jobId + eventType.
-   * Retorna true se já existe notificação SENT para essa combinação.
-   */
+  /** Idempotência (CA-N03): true se já existe uma notificação SENT para (jobId, eventType). */
   async existsSent(jobId: string, eventType: string): Promise<boolean> {
     const { rows } = await this.pool.query(
       `SELECT 1 FROM notifications WHERE job_id = $1 AND event_type = $2 AND status = $3 LIMIT 1`,
@@ -28,9 +25,6 @@ export class NotificationRepository implements OnModuleInit {
     return rows.length > 0;
   }
 
-  /**
-   * Insere notificação com status SENT.
-   */
   async insertSent(params: {
     jobId: string;
     eventType: string;

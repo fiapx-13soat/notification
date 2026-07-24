@@ -61,10 +61,9 @@ export class NotificationHandler implements OnModuleInit {
       return;
     }
 
-    // Resolver destinatário via Core (opção A — e-mail não circula no broker)
+    // e-mail não circula no broker (LGPD): resolve o destinatário via Core
     const info = await this.coreClient.getNotificationInfo(jobId, correlationId);
 
-    // Montar e-mail conforme tipo de evento
     let emailContent: { subject: string; html: string };
 
     if (eventType === 'ProcessingCompleted') {
@@ -79,17 +78,15 @@ export class NotificationHandler implements OnModuleInit {
       return;
     }
 
-    // Mede o processamento do evento notificável até o SENT; falhas contam à parte.
     const endTimer = notificationDuration.startTimer();
     try {
-      // CA-N06: timeout explícito por envio (configurado no EmailService)
+      // CA-N06: timeout explícito por envio (no EmailService)
       await this.emailService.send({
         to: info.ownerEmail,
         subject: emailContent.subject,
         html: emailContent.html,
       });
 
-      // Persistir com status SENT
       await this.repository.insertSent({
         jobId,
         eventType,

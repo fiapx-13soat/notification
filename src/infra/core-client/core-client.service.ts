@@ -13,10 +13,7 @@ export class CoreClientService {
     this.timeout = config.get<number>('app.coreClientTimeoutMs', 5000);
   }
 
-  /**
-   * Busca informações do job no Core para montar o e-mail.
-   * GET /internal/jobs/{jobId}/notification-info → { ownerEmail, videoFilename }
-   */
+  /** GET /internal/jobs/{jobId}/notification-info → { ownerEmail, videoFilename } */
   async getNotificationInfo(
     jobId: string,
     correlationId: string,

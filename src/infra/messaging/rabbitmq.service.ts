@@ -8,7 +8,6 @@ const QUEUE = 'q.notification';
 const DLQ = 'q.notification.dlq';
 const RETRY_EXCHANGE = 'video.processing.notification.retry';
 
-// Backoff: 1s, 5s, 30s, 2min
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000, 120_000];
 const MAX_RETRIES = 4;
 
