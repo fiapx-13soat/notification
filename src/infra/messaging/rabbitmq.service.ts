@@ -62,9 +62,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   /**
    * Registra o handler de mensagens. Prefetch=1 para processamento serializado.
    */
-  async consume(
-    handler: (msg: ConsumeMessage) => Promise<void>,
-  ): Promise<void> {
+  async consume(handler: (msg: ConsumeMessage) => Promise<void>): Promise<void> {
     await this.channel.prefetch(1);
 
     await this.channel.consume(QUEUE, async (msg) => {
@@ -113,12 +111,10 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
       },
     };
 
-    this.publishChannel.publish(
-      EXCHANGE,
-      'notification.sent',
-      Buffer.from(JSON.stringify(event)),
-      { persistent: true, contentType: 'application/json' },
-    );
+    this.publishChannel.publish(EXCHANGE, 'notification.sent', Buffer.from(JSON.stringify(event)), {
+      persistent: true,
+      contentType: 'application/json',
+    });
   }
 
   async isHealthy(): Promise<boolean> {
@@ -181,24 +177,16 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     return typeof headers['x-retry-count'] === 'number' ? headers['x-retry-count'] : 0;
   }
 
-  private async publishToRetry(
-    original: ConsumeMessage,
-    retryCount: number,
-  ): Promise<void> {
+  private async publishToRetry(original: ConsumeMessage, retryCount: number): Promise<void> {
     const index = Math.min(retryCount - 1, RETRY_DELAYS_MS.length - 1);
 
-    this.publishChannel.publish(
-      RETRY_EXCHANGE,
-      `retry.${index}`,
-      original.content,
-      {
-        persistent: true,
-        contentType: 'application/json',
-        headers: {
-          ...original.properties.headers,
-          'x-retry-count': retryCount,
-        },
+    this.publishChannel.publish(RETRY_EXCHANGE, `retry.${index}`, original.content, {
+      persistent: true,
+      contentType: 'application/json',
+      headers: {
+        ...original.properties.headers,
+        'x-retry-count': retryCount,
       },
-    );
+    });
   }
 }

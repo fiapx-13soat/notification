@@ -2,7 +2,10 @@
  * Templates HTML de e-mail — sem stack trace ou detalhes internos.
  */
 
-export function buildSuccessEmail(videoFilename: string, platformUrl: string): {
+export function buildSuccessEmail(
+  videoFilename: string,
+  platformUrl: string,
+): {
   subject: string;
   html: string;
 } {

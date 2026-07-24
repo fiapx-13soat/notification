@@ -32,7 +32,9 @@ class EnvironmentVariables {
 }
 
 export function validateEnv(config: Record<string, unknown>): Record<string, unknown> {
-  const validated = plainToInstance(EnvironmentVariables, config, { enableImplicitConversion: true });
+  const validated = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: true,
+  });
   const errors = validateSync(validated, { skipMissingProperties: false });
   if (errors.length > 0) {
     const detail = errors

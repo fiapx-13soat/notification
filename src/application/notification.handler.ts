@@ -3,11 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { ConsumeMessage } from 'amqplib';
 import { v4 as uuidv4 } from 'uuid';
 
-import {
-  EventEnvelope,
-  ProcessingCompletedPayload,
-  ProcessingFailedPayload,
-} from '../domain';
+import { EventEnvelope, ProcessingFailedPayload } from '../domain';
 import { NotificationRepository } from '../infra/database/notification.repository';
 import { CoreClientService } from '../infra/core-client/core-client.service';
 import { EmailService } from '../infra/email/email.service';

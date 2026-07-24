@@ -14,9 +14,7 @@ import { HealthController } from './interfaces/health.controller';
 import { MetricsController } from './interfaces/metrics.controller';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnv }),
-  ],
+  imports: [ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnv })],
   controllers: [HealthController, MetricsController],
   providers: [
     NotificationRepository,

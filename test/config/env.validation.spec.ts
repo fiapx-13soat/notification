@@ -12,9 +12,12 @@ describe('validateEnv', () => {
     expect(() => validateEnv(complete)).not.toThrow();
   });
 
-  it.each(['DATABASE_URL', 'AMQP_URL', 'SMTP_HOST', 'CORE_INTERNAL_URL'])('falha se %s faltar', (missing) => {
-    expect(() => validateEnv({ ...complete, [missing]: '' })).toThrow(new RegExp(missing));
-  });
+  it.each(['DATABASE_URL', 'AMQP_URL', 'SMTP_HOST', 'CORE_INTERNAL_URL'])(
+    'falha se %s faltar',
+    (missing) => {
+      expect(() => validateEnv({ ...complete, [missing]: '' })).toThrow(new RegExp(missing));
+    },
+  );
 
   it('rejeita PORT fora de faixa', () => {
     expect(() => validateEnv({ ...complete, PORT: 70000 })).toThrow(/PORT/);

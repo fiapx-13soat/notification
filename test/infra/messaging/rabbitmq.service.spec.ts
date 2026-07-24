@@ -24,12 +24,12 @@ describe('RabbitMQService (topologia)', () => {
     publish: jest.fn(),
     ack: jest.fn(),
     nack: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined)
+    close: jest.fn().mockResolvedValue(undefined),
   };
   const connection = {
     createChannel: jest.fn().mockResolvedValue(channel),
     on: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined)
+    close: jest.fn().mockResolvedValue(undefined),
   };
   const config = { getOrThrow: () => 'amqp://localhost' } as any;
 
@@ -48,7 +48,7 @@ describe('RabbitMQService (topologia)', () => {
   it('declara a fila principal com DLQ pelo default exchange', () => {
     expect(argsOf('q.notification')).toEqual({
       'x-dead-letter-exchange': '',
-      'x-dead-letter-routing-key': 'q.notification.dlq'
+      'x-dead-letter-routing-key': 'q.notification.dlq',
     });
   });
 
@@ -56,13 +56,13 @@ describe('RabbitMQService (topologia)', () => {
     ['q.notification.retry.0', 1000],
     ['q.notification.retry.1', 5000],
     ['q.notification.retry.2', 30000],
-    ['q.notification.retry.3', 120000]
+    ['q.notification.retry.3', 120000],
   ])('%s expira em %ims e devolve a mensagem para a fila principal', (queue, ttl) => {
     expect(argsOf(queue)).toEqual({
       'x-message-ttl': ttl,
       // o ponto do bug: sem estes dois exatos, a mensagem some ao expirar
       'x-dead-letter-exchange': '',
-      'x-dead-letter-routing-key': 'q.notification'
+      'x-dead-letter-routing-key': 'q.notification',
     });
   });
 
@@ -89,20 +89,20 @@ describe('RabbitMQService (política de falha)', () => {
     publish: jest.fn(),
     ack: jest.fn(),
     nack: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined)
+    close: jest.fn().mockResolvedValue(undefined),
   };
   const connection = {
     createChannel: jest.fn().mockResolvedValue(channel),
     on: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined)
+    close: jest.fn().mockResolvedValue(undefined),
   };
 
   const msg = (retryCount?: number): ConsumeMessage =>
     ({
       content: Buffer.from('{}'),
       fields: { routingKey: 'job.completed' },
-      properties: { headers: retryCount === undefined ? {} : { 'x-retry-count': retryCount } }
-    } as any);
+      properties: { headers: retryCount === undefined ? {} : { 'x-retry-count': retryCount } },
+    }) as any;
 
   let service: RabbitMQService;
   let handler: (m: ConsumeMessage) => Promise<void>;
@@ -127,7 +127,7 @@ describe('RabbitMQService (política de falha)', () => {
       'video.processing.notification.retry',
       'retry.1',
       expect.any(Buffer),
-      expect.objectContaining({ headers: expect.objectContaining({ 'x-retry-count': 2 }) })
+      expect.objectContaining({ headers: expect.objectContaining({ 'x-retry-count': 2 }) }),
     );
     expect(channel.ack).toHaveBeenCalled();
     expect(channel.nack).not.toHaveBeenCalled();

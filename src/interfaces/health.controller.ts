@@ -21,10 +21,7 @@ export class HealthController {
   /** Readiness — todas as dependências acessíveis. */
   @Get('ready')
   async ready(): Promise<{ status: string; checks: Record<string, boolean> }> {
-    const [dbOk, rabbitOk] = await Promise.all([
-      this.db.isHealthy(),
-      this.rabbit.isHealthy(),
-    ]);
+    const [dbOk, rabbitOk] = await Promise.all([this.db.isHealthy(), this.rabbit.isHealthy()]);
 
     const checks = { database: dbOk, rabbitmq: rabbitOk };
     const allOk = dbOk && rabbitOk;

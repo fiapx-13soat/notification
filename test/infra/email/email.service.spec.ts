@@ -43,7 +43,11 @@ describe('EmailService', () => {
   });
 
   it('passa auth quando usuário e senha existem (SES na AWS)', () => {
-    build({ 'app.smtpHost': 'email-smtp.amazonaws.com', 'app.smtpUser': 'AKIA', 'app.smtpPass': 'secret' });
+    build({
+      'app.smtpHost': 'email-smtp.amazonaws.com',
+      'app.smtpUser': 'AKIA',
+      'app.smtpPass': 'secret',
+    });
     expect((nodemailer.createTransport as jest.Mock).mock.calls[0][0].auth).toEqual({
       user: 'AKIA',
       pass: 'secret',
@@ -62,7 +66,9 @@ describe('EmailService', () => {
   it('propaga a falha de envio em vez de engolir', async () => {
     sendMail.mockRejectedValue(new Error('SMTP 550'));
     const svc = build({ 'app.smtpHost': 'mailpit' });
-    await expect(svc.send({ to: 'u@test.com', subject: 'S', html: 'x' })).rejects.toThrow('SMTP 550');
+    await expect(svc.send({ to: 'u@test.com', subject: 'S', html: 'x' })).rejects.toThrow(
+      'SMTP 550',
+    );
   });
 
   it('isHealthy reflete o verify do transporter', async () => {

@@ -22,10 +22,7 @@ describe('NotificationRepository (integração)', () => {
     container = await new PostgreSqlContainer('postgres:16-alpine').start();
 
     // Aplica a migration versionada — o mesmo SQL que o compose roda no init.
-    const migration = readFileSync(
-      join(__dirname, '../../../migrations/001_init.sql'),
-      'utf8',
-    );
+    const migration = readFileSync(join(__dirname, '../../../migrations/001_init.sql'), 'utf8');
     const admin = new Pool({ connectionString: container.getConnectionUri() });
     await admin.query(migration);
     await admin.end();

@@ -74,7 +74,11 @@ describe('NotificationHandler', () => {
       expect.objectContaining({ to: 'user@test.com' }),
     );
     expect(repo.insertSent).toHaveBeenCalledWith(
-      expect.objectContaining({ jobId: 'job-1', eventType: 'ProcessingCompleted', channel: 'email' }),
+      expect.objectContaining({
+        jobId: 'job-1',
+        eventType: 'ProcessingCompleted',
+        channel: 'email',
+      }),
     );
     expect(rabbitMQ.publishNotificationSent).toHaveBeenCalled();
   });
@@ -127,14 +131,18 @@ describe('NotificationHandler', () => {
   describe('métricas de negócio', () => {
     // lê o valor corrente do counter para o label event_type (contador é singleton de módulo)
     const counterValue = async (
-      counter: { get(): Promise<{ values: Array<{ value: number; labels: Record<string, unknown> }> }> },
+      counter: {
+        get(): Promise<{ values: Array<{ value: number; labels: Record<string, unknown> }> }>;
+      },
       eventType: string,
     ): Promise<number> =>
       (await counter.get()).values.find((v) => v.labels.event_type === eventType)?.value ?? 0;
 
     it('incrementa notifications_sent_total no sucesso', async () => {
       const before = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
-      await (handler as any).handleMessage(makeMsg('ProcessingCompleted', { jobId: 'm-1', frameCount: 3 }));
+      await (handler as any).handleMessage(
+        makeMsg('ProcessingCompleted', { jobId: 'm-1', frameCount: 3 }),
+      );
       const after = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
       expect(after).toBe(before + 1);
     });
@@ -145,10 +153,14 @@ describe('NotificationHandler', () => {
       const beforeSent = await counterValue(notificationsSentCounter, 'ProcessingCompleted');
 
       await expect(
-        (handler as any).handleMessage(makeMsg('ProcessingCompleted', { jobId: 'm-2', frameCount: 3 })),
+        (handler as any).handleMessage(
+          makeMsg('ProcessingCompleted', { jobId: 'm-2', frameCount: 3 }),
+        ),
       ).rejects.toThrow('SMTP timeout');
 
-      expect(await counterValue(notificationsFailedCounter, 'ProcessingCompleted')).toBe(beforeFail + 1);
+      expect(await counterValue(notificationsFailedCounter, 'ProcessingCompleted')).toBe(
+        beforeFail + 1,
+      );
       expect(await counterValue(notificationsSentCounter, 'ProcessingCompleted')).toBe(beforeSent);
     });
   });

@@ -31,7 +31,10 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
   const emailService = { send: jest.fn() };
 
   const cfg = (over: Record<string, string>) =>
-    ({ get: (k: string, fb?: unknown) => over[k] ?? fb, getOrThrow: (k: string) => over[k] }) as any;
+    ({
+      get: (k: string, fb?: unknown) => over[k] ?? fb,
+      getOrThrow: (k: string) => over[k],
+    }) as any;
 
   const publishCompleted = (jobId: string, headers: Record<string, unknown> = {}) => {
     const envelope = {
@@ -42,12 +45,19 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
       correlationId: 'corr',
       payload: { jobId, frameCount: 3 },
     };
-    pub.publish(EXCHANGE, 'job.completed', Buffer.from(JSON.stringify(envelope)), { persistent: true, headers });
+    pub.publish(EXCHANGE, 'job.completed', Buffer.from(JSON.stringify(envelope)), {
+      persistent: true,
+      headers,
+    });
   };
 
   const countSent = async (jobId: string): Promise<number> =>
-    (await pool.query("select count(*)::int c from notifications where job_id = $1 and status = 'SENT'", [jobId]))
-      .rows[0].c;
+    (
+      await pool.query(
+        "select count(*)::int c from notifications where job_id = $1 and status = 'SENT'",
+        [jobId],
+      )
+    ).rows[0].c;
 
   const waitFor = async (fn: () => Promise<boolean>, tries = 60): Promise<boolean> => {
     for (let i = 0; i < tries; i++) {
@@ -69,7 +79,11 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
     await admin.end();
 
     const amqpUrl = mq.getAmqpUrl();
-    const config = cfg({ 'app.databaseUrl': pg.getConnectionUri(), 'app.amqpUrl': amqpUrl, 'app.platformUrl': 'http://x' });
+    const config = cfg({
+      'app.databaseUrl': pg.getConnectionUri(),
+      'app.amqpUrl': amqpUrl,
+      'app.platformUrl': 'http://x',
+    });
 
     repo = new NotificationRepository(config);
     repo.onModuleInit();
@@ -78,7 +92,13 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
     rabbit = new RabbitMQService(config);
     await rabbit.onModuleInit(); // declara a topologia (exchange, q.notification, retry, dlq)
 
-    const handler = new NotificationHandler(repo, coreClient as any, emailService as any, rabbit, config);
+    const handler = new NotificationHandler(
+      repo,
+      coreClient as any,
+      emailService as any,
+      rabbit,
+      config,
+    );
     await handler.onModuleInit(); // começa a consumir
 
     pubConn = await amqplib.connect(amqpUrl);
@@ -94,7 +114,10 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
   });
 
   beforeEach(() => {
-    coreClient.getNotificationInfo.mockResolvedValue({ ownerEmail: 'user@test.com', videoFilename: 'v.mp4' });
+    coreClient.getNotificationInfo.mockResolvedValue({
+      ownerEmail: 'user@test.com',
+      videoFilename: 'v.mp4',
+    });
     emailService.send.mockReset();
     emailService.send.mockResolvedValue(undefined);
   });
@@ -103,7 +126,9 @@ describe('Notification (integração RabbitMQ + Postgres)', () => {
     publishCompleted('job-ok');
 
     expect(await waitFor(async () => (await countSent('job-ok')) === 1)).toBe(true);
-    expect(emailService.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'user@test.com' }));
+    expect(emailService.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'user@test.com' }),
+    );
   });
 
   it('CA-N03: evento duplicado gera um único e-mail (idempotência)', async () => {
