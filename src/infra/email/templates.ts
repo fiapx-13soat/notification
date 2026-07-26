@@ -18,7 +18,7 @@ export function buildSuccessEmail(
         </a>`
     : '';
   const expiryNote = downloadUrl
-    ? `<p style="color: #718096; font-size: 12px;">O link de download direto expira em 15 minutos; depois, baixe pela plataforma.</p>`
+    ? `<p style="color: #718096; font-size: 12px;">O link de download direto expira em 24 horas; depois, baixe pela plataforma.</p>`
     : '';
 
   return {
