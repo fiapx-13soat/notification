@@ -1,75 +1,72 @@
-# fiapx-notification (NestJS)
+# fiapx-notification
 
-Servico de notificacao do FIAP X. Consome eventos de conclusao/falha de processamento de video e envia e-mail ao usuario dono do job.
+**A voz do FIAP X para o usuário.** Serviço em NestJS/TypeScript que escuta os eventos de conclusão
+e falha de processamento e envia o e-mail ao dono do job — com idempotência, retry e histórico.
+Fecha o ciclo: o usuário enviou um vídeo e é avisado, com sucesso ou com o motivo da falha.
 
-## Arquitetura aplicada
+> Faz parte do sistema **FIAP X**. O ambiente completo (core, workers, RabbitMQ, Postgres, e-mail)
+> sobe pela bancada única do **[fiapx-infra](https://github.com/fiapx-13soat/infra)** — `make
+> up-dev`. Não há compose próprio aqui, de propósito.
 
-Mesma estrutura do Core (Clean Architecture pragmatica):
+## O fluxo
 
-- `src/domain`: entidades e tipos de evento puros
-- `src/application`: handler de notificacao (orquestra idempotencia, envio, persistencia)
-- `src/infra`: adapters (PostgreSQL, RabbitMQ, SMTP, cliente HTTP do Core)
-- `src/interfaces`: controllers HTTP (health, ready, metrics)
-- `src/common`: utilitarios (mascaramento de e-mail, logger estruturado)
-
-## O que esta implementado
-
-- Consumo de `ProcessingCompleted` e `ProcessingFailed` da fila `q.notification`
-- Resolucao do destinatario via `GET /internal/jobs/{jobId}/notification-info` no Core
-- Envio de e-mail via SMTP (Nodemailer) com templates de sucesso e falha
-- Idempotencia por `jobId + eventType` (CA-N03)
-- Retry com backoff (1s, 5s, 30s, 2min) ate 4 tentativas, depois DLQ (CA-N04)
-- Timeout explicito por envio (CA-N06)
-- Persistencia em `notifications` com historico de envios
-- Publicacao de `NotificationSent` no broker (CA-N05)
-- Logs JSON estruturados com `correlationId` e e-mail mascarado (LGPD)
-- `GET /health`, `GET /ready`, `GET /metrics`
-
-## Variaveis de ambiente
-
-| Variavel | Obrigatoria | Default | Descricao |
-|---|---|---|---|
-| `PORT` | Nao | `8080` | Porta HTTP |
-| `DATABASE_URL` | Sim | - | Connection string PostgreSQL |
-| `AMQP_URL` | Sim | - | URL do RabbitMQ |
-| `SMTP_HOST` | Sim | - | Host do servidor SMTP |
-| `SMTP_PORT` | Nao | `587` | Porta SMTP |
-| `SMTP_SECURE` | Nao | `false` | TLS direto (true para porta 465) |
-| `SMTP_USER` | Nao | - | Autenticacao SMTP |
-| `SMTP_PASS` | Nao | - | Senha SMTP |
-| `SMTP_FROM` | Nao | `noreply@fiapx.com` | Remetente |
-| `CORE_INTERNAL_URL` | Sim | - | URL base do Core (ex: `http://core:8080`) |
-| `CORE_CLIENT_TIMEOUT` | Nao | `5000` | Timeout da chamada ao Core (ms) |
-| `SEND_TIMEOUT` | Nao | `10000` | Timeout de envio SMTP (ms) |
-| `PLATFORM_URL` | Nao | `https://fiapx.com` | URL da plataforma para CTA no e-mail |
-
-## Banco de dados
-
-A migracao esta em `migrations/001_init.sql`.
-
-```bash
-psql $DATABASE_URL -f migrations/001_init.sql
+```
+q.notification ──▶ [notification] ──▶ resolve destinatário (core) ──▶ e-mail (SMTP) ──▶ registra
+ProcessingCompleted                                                                    NotificationSent
+ProcessingFailed
 ```
 
-## Rodar local
+Cada e-mail é enviado **uma vez** por `jobId + eventType` (idempotência). Se o envio falha, entra
+no retry com backoff (1s, 5s, 30s, 2min) até 4 tentativas; depois, **DLQ**. O e-mail vai mascarado
+nos logs (LGPD).
 
-O sistema completo (Core, Workers, RabbitMQ, Postgres, e-mail) sobe pela bancada única do
-**fiapx-infra** — `make up-dev`. É onde este serviço é integrado e testado ponta a ponta; não há
-compose próprio aqui de propósito.
-
-Para mexer só neste serviço:
+## Rodar só este serviço
 
 ```bash
 cp .env.example .env    # ajuste se precisar
 npm ci
-npm run build
-npm test                # unitários
-npm run test:int        # integração (sobe Postgres via Testcontainers; requer Docker)
 npm run start:dev
 ```
 
-E-mail local é Mailpit (o mesmo do infra): `docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit`,
-UI em http://localhost:8025.
+```bash
+npm test                # unitários
+npm run test:int        # integração (RabbitMQ + Postgres via Testcontainers; requer Docker)
+npm run lint            # ESLint + Prettier
+```
+
+E-mail local é o Mailpit (o mesmo do infra): `docker run -d -p 1025:1025 -p 8025:8025
+axllent/mailpit`, UI em http://localhost:8025.
+
+## Arquitetura
+
+Mesma estrutura do core — Clean Architecture pragmática:
+
+```
+src/
+├── domain/        entidades e tipos de evento puros
+├── application/   handler: orquestra idempotência, envio e persistência
+├── infra/         adapters: Postgres, RabbitMQ, SMTP, cliente HTTP do core
+├── interfaces/    controllers HTTP (health, ready, metrics)
+└── common/        mascaramento de e-mail, logger estruturado, correlationId
+```
+
+## Variáveis de ambiente
+
+Obrigatórias (o boot falha sem elas): `DATABASE_URL`, `AMQP_URL`, `SMTP_HOST`, `CORE_INTERNAL_URL`.
+
+| Opcional | Default | Para quê |
+|---|---|---|
+| `PORT` | `8080` | Porta HTTP |
+| `SMTP_PORT` | `587` | Porta SMTP |
+| `SMTP_SECURE` | `false` | TLS direto (`true` para a porta 465) |
+| `SMTP_USER` / `SMTP_PASS` | — | Autenticação SMTP |
+| `SMTP_FROM` | `noreply@fiapx.com` | Remetente |
+| `CORE_CLIENT_TIMEOUT` | `5000` | Timeout da chamada ao core (ms) |
+| `SEND_TIMEOUT` | `10000` | Timeout de envio SMTP (ms) |
+| `PLATFORM_URL` | `https://fiapx.com` | URL da plataforma no CTA do e-mail |
+
+O schema do banco está em [`migrations/001_init.sql`](migrations/001_init.sql) (versionado também
+no infra, em `local/postgres/init/`).
 
 ## Docker
 
@@ -80,7 +77,8 @@ docker run --rm -p 8080:8080 --env-file .env fiapx-notification
 
 ## CI/CD
 
-Workflow em `.github/workflows/ci.yml`:
-
-1. Build + testes Node.
-2. Push de imagem para ECR (`fiapx-notification`) no `main` usando OIDC.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml): a cada PR, **lint + build + testes**
+(unitários e integração). No merge para `main`, builda e publica a imagem no **ECR**
+(`fiapx-notification`, tags `sha` e `latest`). Autenticação por credencial de sessão do AWS Academy
+Learner Lab — fluxo de deploy no
+[runbook do infra](https://github.com/fiapx-13soat/infra/blob/main/terraform/README.md).
