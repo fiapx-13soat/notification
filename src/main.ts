@@ -1,3 +1,4 @@
+import './otel'; // primeiro import: instrumenta antes de pg/amqplib serem carregados
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';

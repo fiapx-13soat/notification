@@ -10,7 +10,8 @@ import { EmailService } from '../infra/email/email.service';
 import { RabbitMQService } from '../infra/messaging/rabbitmq.service';
 import { buildSuccessEmail, buildFailureEmail } from '../infra/email/templates';
 import { maskEmail } from '../common/logger';
-import { runWithCorrelation } from '../common/correlation-context';
+import { runWithCorrelation, addEventFields } from '../common/correlation-context';
+import { emitCanonicalEvent } from '../common/canonical-event';
 import {
   notificationsSentCounter,
   notificationsFailedCounter,
@@ -42,7 +43,29 @@ export class NotificationHandler implements OnModuleInit {
     const { correlationId } = content;
     // roda no escopo do correlationId da mensagem: os logs (via StructuredLogger) o carregam
     // automaticamente pelo ALS, como no fiapx-core
-    await runWithCorrelation(correlationId, () => this.process(content));
+    await runWithCorrelation(correlationId, async () => {
+      const start = Date.now();
+      const attempt = Number(msg.properties.headers?.['x-retry-count'] ?? 0);
+      addEventFields({
+        eventType: content.eventType,
+        jobId: (content.payload as { jobId?: string })?.jobId,
+      });
+      let outcome: 'ok' | 'error' = 'ok';
+      try {
+        await this.process(content);
+      } catch (err) {
+        outcome = 'error';
+        throw err; // deixa o consumer decidir retry/DLQ
+      } finally {
+        // um evento canônico por consumo, com o contexto de negócio acumulado
+        emitCanonicalEvent({
+          event: 'notification_consumed',
+          attempt,
+          outcome,
+          durationMs: Date.now() - start,
+        });
+      }
+    });
   }
 
   private async process(content: EventEnvelope): Promise<void> {
