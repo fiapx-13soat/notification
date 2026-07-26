@@ -25,4 +25,6 @@ export interface ProcessingFailedPayload {
 export interface NotificationInfoResponse {
   ownerEmail: string;
   videoFilename: string;
+  // link direto (pré-assinado) do ZIP, presente quando o job está concluído
+  downloadUrl?: string;
 }

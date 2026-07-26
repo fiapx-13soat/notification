@@ -90,7 +90,7 @@ export class NotificationHandler implements OnModuleInit {
     let emailContent: { subject: string; html: string };
 
     if (eventType === 'ProcessingCompleted') {
-      emailContent = buildSuccessEmail(info.videoFilename, this.platformUrl);
+      emailContent = buildSuccessEmail(info.videoFilename, this.platformUrl, info.downloadUrl);
     } else if (eventType === 'ProcessingFailed') {
       const failPayload = payload as ProcessingFailedPayload;
       // CA-N02: motivo amigável, nunca stack trace
