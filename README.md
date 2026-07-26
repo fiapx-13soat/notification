@@ -65,8 +65,8 @@ Obrigatórias (o boot falha sem elas): `DATABASE_URL`, `AMQP_URL`, `SMTP_HOST`, 
 | `SEND_TIMEOUT` | `10000` | Timeout de envio SMTP (ms) |
 | `PLATFORM_URL` | `https://fiapx.com` | URL da plataforma no CTA do e-mail |
 
-O schema do banco está em [`migrations/001_init.sql`](migrations/001_init.sql) (versionado também
-no infra, em `local/postgres/init/`).
+O schema está em [`migrations/`](migrations/) e é **aplicado no próprio boot** (self-migration,
+idempotente) — o serviço é dono das suas tabelas. O infra só provisiona o banco vazio e a role.
 
 ## Docker
 
